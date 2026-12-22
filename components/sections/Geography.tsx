@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ALL_SPORTS, siteConfig, type SportKey } from "@/site.config";
 import type { DashboardContext } from "@/lib/dashboard";
 import type { GeoSummary } from "@/lib/strava/geo-summary";
+import { placesIn } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
 import { usePeriodLabel } from "@/lib/i18n/period";
 import { useActivityDialog } from "@/components/ActivityDialog";
@@ -50,27 +51,34 @@ export function Geography({ ctx }: { ctx: DashboardContext }) {
     () => ({ lat: home?.lat ?? -15, lng: home?.lng ?? -47, zoom: home ? 9 : 3, nonce: 0 }),
     [home],
   );
+  // places and facts of the chosen period only (home stays the most frequent place of all time)
+  const inPeriod = useMemo(
+    () => (data?.routes ?? []).filter((r) => r.date.slice(0, 10) >= ctx.range.from && r.date.slice(0, 10) <= ctx.range.to),
+    [data, ctx.range],
+  );
+  const places = useMemo(() => placesIn(data?.places ?? [], inPeriod), [data, inPeriod]);
   const travel = useMemo(
     () =>
-      (data?.places ?? [])
+      places
         .filter((p) => p.distanceKm > TRIP_KM && (!smallPlaces || p.count >= MIN_ACTIVITIES))
         .sort((a, b) => (a.lastDate < b.lastDate ? 1 : -1))
         .slice(0, 20),
-    [data, smallPlaces],
+    [places, smallPlaces],
   );
-  const top = (data?.places ?? []).filter((p) => !smallPlaces || p.count >= MIN_ACTIVITIES).slice(0, 6);
+  const top = places.filter((p) => !smallPlaces || p.count >= MIN_ACTIVITIES).slice(0, 6);
 
   const goTo = (lat: number, lng: number, zoom: number) =>
     setFocus((prev) => ({ lat, lng, zoom, nonce: (prev?.nonce ?? 0) + 1 }));
   const fly = (p: Place, zoom = 10.5) => goTo(p.lat, p.lng, zoom);
   const worldView = () => goTo(15, 0, 1.4);
 
+  const countries = new Set(places.map((p) => p.countryCode).filter(Boolean)).size;
   const facts = data
     ? [
-        { label: t("Unique places"), value: fmt.int(data.facts.uniqueLocations) },
-        { label: t("Countries"), value: data.facts.countries ? fmt.int(data.facts.countries) : "—" },
-        { label: t("Furthest"), value: `${fmt.int(data.facts.furthestKm)} km` },
-        { label: t("Routes on the map"), value: fmt.int(data.facts.mappedActivities) },
+        { label: t("Unique places"), value: fmt.int(places.length) },
+        { label: t("Countries"), value: countries ? fmt.int(countries) : "—" },
+        { label: t("Furthest"), value: `${fmt.int(Math.max(0, ...places.map((p) => p.distanceKm)))} km` },
+        { label: t("Routes on the map"), value: fmt.int(inPeriod.length) },
       ]
     : [];
 
@@ -118,7 +126,7 @@ export function Geography({ ctx }: { ctx: DashboardContext }) {
                       </button>
                     </li>
                   ))}
-                  {data && top.length === 0 && <li className="text-muted">{t("No GPS routes yet.")}</li>}
+                  {data && top.length === 0 && <li className="text-muted">{t(data.routes.length ? "No activities in this period." : "No GPS routes yet.")}</li>}
                 </ul>
               </div>
 

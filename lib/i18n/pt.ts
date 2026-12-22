@@ -58,7 +58,9 @@ export const pt: Record<string, string> = {
   max: "máx",
   estimated: "estimada",
   "all time": "todo o período",
-  "all years": "todos os anos",
+  Last: "Últimos",
+  days: "dias",
+  "Last {n} days": "Últimos {n} dias",
 
   // time
   "Elapsed time": "Tempo decorrido",

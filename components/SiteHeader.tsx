@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { siteConfig, type SectionId } from "@/site.config";
 import type { DashboardContext } from "@/lib/dashboard";
@@ -10,6 +11,9 @@ import { useNow } from "@/lib/use-now";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Kind = "all" | "12w" | "custom" | number;
+/** Shortcuts of the custom period, in days. */
+const DAY_CHIPS = [7, 14, 30, 60, 90, 180];
+const DAY = 86_400_000;
 const kindOf = (p: Period): Kind => (typeof p === "number" ? p : typeof p === "string" ? p : "custom");
 
 export function SiteHeader({
@@ -42,22 +46,29 @@ export function SiteHeader({
 
   const pills: { value: Kind; label: string }[] = [
     { value: "all", label: t("All time") },
-    ...[...ctx.years].reverse().map((y) => ({ value: y as Kind, label: String(y) })),
-    { value: "12w", label: t("Last 12 weeks") },
     { value: "custom", label: t("Custom") },
+    { value: "12w", label: t("Last 12 weeks") },
+    ...[...ctx.years].reverse().map((y) => ({ value: y as Kind, label: String(y) })),
   ];
 
   const todayKey = ctx.today.toISOString().slice(0, 10);
 
+  const firstKey = `${ctx.firstYear}-01-01`;
+  const maxDays = Math.round((Date.parse(todayKey) - Date.parse(firstKey)) / DAY) + 1;
+  /** The last n days, today included. */
+  const lastDays = (n: number) => onPeriod({ from: new Date(Date.parse(todayKey) - (n - 1) * DAY).toISOString().slice(0, 10), to: todayKey });
+
   const pick = (k: Kind) => {
-    if (k === "custom") {
-      // starts with the last 30 days; the dates can be edited below
-      const from = new Date(ctx.today.getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
-      onPeriod(typeof period === "object" ? period : { from, to: todayKey });
-    } else onPeriod(k);
+    // custom starts with the last 30 days; the days and the dates can be edited below
+    if (k !== "custom") onPeriod(k);
+    else if (typeof period !== "object") lastDays(30);
   };
 
   const custom = typeof period === "object" ? period : null;
+  /** how many days back the custom period goes, when it ends today */
+  const daysBack = custom && custom.to === todayKey ? Math.round((Date.parse(custom.to) - Date.parse(custom.from)) / DAY) + 1 : null;
+  // what is being typed in the days field (null: show the days of the period)
+  const [typed, setTyped] = useState<string | null>(null);
 
   return (
     <div className="sticky top-0 z-40 border-b border-line bg-bg/80 backdrop-blur-xl">
@@ -135,29 +146,68 @@ export function SiteHeader({
       </div>
 
       {custom && (
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-5 pb-3 sm:px-8">
-          <label className="label flex items-center gap-2">
-            {t("From")}
-            <input
-              type="date"
-              value={custom.from}
-              max={custom.to}
-              min={`${ctx.firstYear}-01-01`}
-              onChange={(e) => e.target.value && onPeriod({ from: e.target.value, to: custom.to })}
-              className="rounded-full border border-line bg-elev px-3 py-1.5 text-fg"
-            />
-          </label>
-          <label className="label flex items-center gap-2">
-            {t("To")}
-            <input
-              type="date"
-              value={custom.to}
-              min={custom.from}
-              max={todayKey}
-              onChange={(e) => e.target.value && onPeriod({ from: custom.from, to: e.target.value })}
-              className="rounded-full border border-line bg-elev px-3 py-1.5 text-fg"
-            />
-          </label>
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-5 pb-3 sm:px-8">
+          <div className="flex min-w-0 max-w-full items-center gap-3">
+            <label className="label flex shrink-0 items-center gap-2">
+              {t("Last")}
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={maxDays}
+                value={typed ?? daysBack ?? ""}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  const n = Number(e.target.value);
+                  if (Number.isInteger(n) && n >= 1 && n <= maxDays) lastDays(n);
+                }}
+                onBlur={() => setTyped(null)}
+                className="w-16 rounded-full text-center border border-line bg-elev px-3 py-1.5 text-fg"
+              />
+              {t("days")}
+            </label>
+            <div className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              {DAY_CHIPS.map((n) => (
+                <button
+                  key={n}
+                  onClick={() => {
+                    setTyped(null);
+                    lastDays(n);
+                  }}
+                  aria-pressed={daysBack === n}
+                  aria-label={t("Last {n} days", { n })}
+                  className={`label shrink-0 rounded-full border px-3 py-1.5 transition-colors ${daysBack === n ? "border-fg text-fg" : "border-line hover:text-fg"}`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <label className="label flex items-center gap-2">
+              <span className="sr-only sm:not-sr-only">{t("From")}</span>
+              <input
+                type="date"
+                value={custom.from}
+                max={custom.to}
+                min={firstKey}
+                onChange={(e) => e.target.value && onPeriod({ from: e.target.value, to: custom.to })}
+                className="rounded-full border border-line bg-elev px-3 py-1.5 text-fg"
+              />
+            </label>
+            <span aria-hidden className="label sm:hidden">→</span>
+            <label className="label flex items-center gap-2">
+              <span className="sr-only sm:not-sr-only">{t("To")}</span>
+              <input
+                type="date"
+                value={custom.to}
+                min={custom.from}
+                max={todayKey}
+                onChange={(e) => e.target.value && onPeriod({ from: custom.from, to: e.target.value })}
+                className="rounded-full border border-line bg-elev px-3 py-1.5 text-fg"
+              />
+            </label>
+          </div>
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ALL_SPORTS, siteConfig } from "@/site.config";
 import type { DashboardContext } from "@/lib/dashboard";
 import { useI18n } from "@/lib/i18n";
+import { usePeriodLabel } from "@/lib/i18n/period";
 import { heatmapDays, streaks, type HeatDay } from "@/lib/stats";
 import { useActivityDialog } from "@/components/ActivityDialog";
 import { HEAT_MIX, Heatmap } from "@/components/Heatmap";
@@ -11,14 +12,20 @@ import { Reveal } from "@/components/Reveal";
 import { SectionShell } from "@/components/SectionShell";
 import { SportIcon } from "@/components/SportIcon";
 
-type View = "365" | "all" | number;
+/** "period": the custom period (or last 12 weeks) chosen at the top of the page. */
+type View = "period" | "365" | "all" | number;
 const DAY = 86_400_000;
 
 export function Progression({ ctx }: { ctx: DashboardContext }) {
   const { t, fmt } = useI18n();
   const open = useActivityDialog();
-  const [view, setView] = useState<View>("365");
-  const [selected, setSelected] = useState<HeatDay | null>(null);
+  const periodLabel = usePeriodLabel(ctx);
+  // follows the period chosen at the top; a tab picked here holds until that period changes
+  const [picked, setPicked] = useState<{ period: typeof ctx.period; view: View } | null>(null);
+  const hasPeriod = ctx.range.kind === "custom" || ctx.range.kind === "12w";
+  const followed: View = hasPeriod ? "period" : ctx.period === "all" ? "all" : ctx.range.year && ctx.range.year !== ctx.currentYear ? ctx.range.year : "365";
+  const view = picked?.period === ctx.period ? picked.view : followed;
+  const [hovered, setSelected] = useState<HeatDay | null>(null);
   const colorBySport = siteConfig.rules.heatmapColorBySport;
 
   const todayKey = ctx.today.toISOString().slice(0, 10);
@@ -26,6 +33,9 @@ export function Progression({ ctx }: { ctx: DashboardContext }) {
   /** One block of days per heatmap row. */
   const blocks = useMemo(() => {
     const yearRange = (y: number) => heatmapDays(ctx.all, `${y}-01-01`, `${y}-12-31`, todayKey);
+    if (view === "period") {
+      return [{ label: "", days: heatmapDays(ctx.all, ctx.range.from, ctx.range.to, todayKey) }];
+    }
     if (view === "365") {
       const start = new Date(ctx.today.getTime() - 364 * DAY).toISOString().slice(0, 10);
       return [{ label: "", days: heatmapDays(ctx.all, start, todayKey, todayKey) }];
@@ -34,10 +44,13 @@ export function Progression({ ctx }: { ctx: DashboardContext }) {
       return [...ctx.years].reverse().map((y) => ({ label: String(y), days: yearRange(y) }));
     }
     return [{ label: "", days: yearRange(view) }];
-  }, [ctx.all, ctx.today, ctx.years, todayKey, view]);
+  }, [ctx.all, ctx.today, ctx.years, ctx.range, todayKey, view]);
+  // a day read in another period is dropped when it is no longer on screen
+  const selected = hovered && blocks.some((b) => b.days.some((d) => d.date === hovered.date)) ? hovered : null;
 
   const st = useMemo(() => streaks(blocks.flatMap((b) => b.days)), [blocks]);
   const tabs: { value: View; label: string }[] = [
+    ...(hasPeriod ? [{ value: "period" as View, label: periodLabel }] : []),
     { value: "365", label: t("Last 365") },
     { value: "all", label: t("All") },
     ...[...ctx.years].reverse().map((y) => ({ value: y as View, label: String(y) })),
@@ -79,7 +92,7 @@ export function Progression({ ctx }: { ctx: DashboardContext }) {
                 role="tab"
                 aria-selected={view === x.value}
                 onClick={() => {
-                  setView(x.value);
+                  setPicked({ period: ctx.period, view: x.value });
                   setSelected(null);
                 }}
                 className={`shrink-0 rounded-full border px-3.5 py-1.5 transition-colors ${
@@ -135,12 +148,12 @@ export function Progression({ ctx }: { ctx: DashboardContext }) {
           <div className="mt-4 space-y-3">
             {blocks.map((b) => (
               <Heatmap
-                key={`${view}-${b.label}`}
+                key={view === "period" ? periodLabel : `${view}-${b.label}`}
                 days={b.days}
                 colorBySport={colorBySport}
                 cell={view === "all" ? 11 : 14}
                 gap={view === "all" ? 2 : 3}
-                scrollToEnd={view === "365" || view === ctx.currentYear}
+                scrollToEnd={view === "365" || view === "period" || view === ctx.currentYear}
                 selected={selected?.date}
                 onSelect={setSelected}
                 label={b.label}

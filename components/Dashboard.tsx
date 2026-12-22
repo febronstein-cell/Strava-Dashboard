@@ -68,7 +68,7 @@ function DashboardInner({
   const [period, setPeriod] = useState<Period>(overview.currentYear);
   const ctx = useMemo(() => buildContext(overview, activities, period, labels, titles), [overview, activities, period, labels, titles]);
 
-  const serverNow = ctx.today.getTime();
+  const serverNow = new Date(overview.fetchedAt).getTime();
   const hasRaces = upcoming(serverNow, races.races).length > 0;
   const enabled: SectionId[] = siteConfig.sections
     .filter((s) => s.enabled)

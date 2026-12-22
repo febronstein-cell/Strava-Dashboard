@@ -1,20 +1,17 @@
 import { cacheLife, cacheTag } from "next/cache";
 import type { SportKey } from "@/site.config";
-import { bandOf, CONDITIONS, conditionOf, TEMP_BANDS } from "@/lib/weather";
+import { CONDITIONS, conditionOf } from "@/lib/weather";
 import { getOverview, getRoutes } from "./get-data";
 import type { GeoActivity } from "./types";
 
-type BySport = Record<SportKey, number>;
-const zero = (): BySport => ({ run: 0, ride: 0, swim: 0, strength: 0, other: 0 });
-
-export interface WeatherSummary {
-  /** contagem por faixa de temperatura (mesma ordem de TEMP_BANDS) */
-  temp: BySport[];
-  /** contagem por condição (mesma ordem de CONDITIONS) */
-  cond: BySport[];
-  /** atividades ao ar livre com clima encontrado */
-  total: number;
-  avgTemp: number | null;
+/** Clima de um treino ao ar livre; o navegador soma os do período escolhido. */
+export interface WeatherEntry {
+  /** YYYY-MM-DD */
+  date: string;
+  sport: SportKey;
+  temp: number;
+  /** posição em CONDITIONS */
+  cond: number;
 }
 
 const DAY = 86_400_000;
@@ -41,34 +38,23 @@ async function fetchHourly(lat: number, lng: number, start: string, end: string)
   return { temp: j.hourly.temperature_2m, code: j.hourly.weather_code };
 }
 
-function tally(
-  out: WeatherSummary,
-  sums: { t: number; n: number },
+function add(
+  out: WeatherEntry[],
   r: GeoActivity,
   temp: number | null | undefined,
   code: number | null | undefined,
 ) {
   if (temp == null || code == null) return;
-  out.temp[bandOf(temp)][r.sport]++;
-  out.cond[CONDITIONS.findIndex((c) => c.id === conditionOf(code))][r.sport]++;
-  out.total++;
-  sums.t += temp;
-  sums.n++;
+  out.push({ date: r.date.slice(0, 10), sport: r.sport, temp, cond: CONDITIONS.findIndex((c) => c.id === conditionOf(code)) });
 }
 
-export async function getWeatherSummary(): Promise<WeatherSummary> {
+export async function getWeather(): Promise<WeatherEntry[]> {
   "use cache";
   cacheLife({ stale: 120, revalidate: 3600, expire: 86400 });
   cacheTag("strava-live");
 
   const overview = await getOverview();
-  const out: WeatherSummary = {
-    temp: TEMP_BANDS.map(zero),
-    cond: CONDITIONS.map(zero),
-    total: 0,
-    avgTemp: null,
-  };
-  const sums = { t: 0, n: 0 };
+  const out: WeatherEntry[] = [];
   const routes = await getRoutes();
 
   if (overview.source === "demo") {
@@ -78,7 +64,7 @@ export async function getWeatherSummary(): Promise<WeatherSummary> {
       const wobble = ((r.id * 9301 + 49297) % 233280) / 233280;
       const temp = 22 + 7 * Math.cos(((month - 1) / 12) * Math.PI * 2) + (wobble - 0.5) * 8;
       const codes = [0, 1, 2, 3, 3, 45, 51, 61, 80];
-      tally(out, sums, r, temp, codes[Math.floor(wobble * codes.length) % codes.length]);
+      add(out, r, temp, codes[Math.floor(wobble * codes.length) % codes.length]);
     }
   } else {
     // agrupa por região (~0,2°) e busca o clima de cada uma
@@ -87,8 +73,8 @@ export async function getWeatherSummary(): Promise<WeatherSummary> {
       const k = `${Math.round(r.lat / 0.2)}:${Math.round(r.lng / 0.2)}`;
       (groups.get(k) ?? groups.set(k, []).get(k)!).push(r);
     }
-    // o arquivo histórico tem ~5 dias de atraso
-    const limit = new Date(Date.now() - 6 * DAY).toISOString().slice(0, 10);
+    // o arquivo histórico vai até ontem (horas ainda vazias são ignoradas)
+    const limit = new Date(Date.now() - DAY).toISOString().slice(0, 10);
 
     for (const list of groups.values()) {
       const dates = list.map((r) => r.date.slice(0, 10)).sort();
@@ -103,7 +89,7 @@ export async function getWeatherSummary(): Promise<WeatherSummary> {
           const d = r.date.slice(0, 10);
           if (d > end) continue;
           const i = dayIndex(start, d) * 24 + Number(r.date.slice(11, 13));
-          tally(out, sums, r, h.temp[i], h.code[i]);
+          add(out, r, h.temp[i], h.code[i]);
         }
       } catch {
         /* região sem clima: segue com as outras */
@@ -112,6 +98,5 @@ export async function getWeatherSummary(): Promise<WeatherSummary> {
     }
   }
 
-  out.avgTemp = sums.n ? Math.round((sums.t / sums.n) * 10) / 10 : null;
   return out;
 }

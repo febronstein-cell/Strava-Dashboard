@@ -5,6 +5,7 @@ import { ALL_SPORTS, siteConfig } from "@/site.config";
 import type { DashboardContext } from "@/lib/dashboard";
 import type { Activity } from "@/lib/strava/types";
 import { useI18n } from "@/lib/i18n";
+import { usePeriodLabel } from "@/lib/i18n/period";
 import { isDefaultTitle } from "@/lib/lab/titles";
 import { useActivityDialog } from "@/components/ActivityDialog";
 import { DonutChart } from "@/components/charts/DonutChart";
@@ -14,9 +15,10 @@ import { dropSmall, SmallToggle } from "@/components/SmallToggle";
 import { SportIcon } from "@/components/SportIcon";
 
 const DAY = 86_400_000;
-type RangeId = "week" | "lastWeek" | "month" | "d60" | "ytd";
+/** "period": the period chosen at the top of the page. */
+type RangeId = "period" | "week" | "lastWeek" | "month" | "d60" | "ytd";
 
-const RANGES: { id: RangeId; label: string }[] = [
+const RANGES: { id: Exclude<RangeId, "period">; label: string }[] = [
   { id: "week", label: "This week" },
   { id: "lastWeek", label: "Last week" },
   { id: "month", label: "This month" },
@@ -26,7 +28,7 @@ const RANGES: { id: RangeId; label: string }[] = [
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-function rangeOf(id: RangeId, today: Date): [string, string] {
+function rangeOf(id: Exclude<RangeId, "period">, today: Date): [string, string] {
   const t = today.getTime();
   const todayKey = iso(t);
   const mondayMs = t - ((today.getUTCDay() + 6) % 7) * DAY;
@@ -47,17 +49,23 @@ function rangeOf(id: RangeId, today: Date): [string, string] {
 export function Recent({ ctx }: { ctx: DashboardContext }) {
   const { t, fmt } = useI18n();
   const open = useActivityDialog();
-  const [range, setRange] = useState<RangeId>("week");
+  const periodLabel = usePeriodLabel(ctx);
+  // follows the period chosen at the top (this week while it is the current year); a tab picked here holds until that changes
+  const [picked, setPicked] = useState<{ period: typeof ctx.period; range: RangeId } | null>(null);
+  const hasPeriod = ctx.period !== ctx.currentYear;
+  const range: RangeId = picked?.period === ctx.period ? picked.range : hasPeriod ? "period" : "week";
+  const tabs: { id: RangeId; label: string }[] = [...(hasPeriod ? [{ id: "period" as const, label: periodLabel }] : []), ...RANGES.map((r) => ({ id: r.id, label: t(r.label) }))];
   const [showAll, setShowAll] = useState(false);
   const [smallDonut, setSmallDonut] = useState(false);
 
   const list = useMemo(() => {
+    if (range === "period") return ctx.acts;
     const [from, to] = rangeOf(range, ctx.today);
     return ctx.all.filter((a) => {
       const k = a.date.slice(0, 10);
       return k >= from && k <= to;
     });
-  }, [ctx.all, ctx.today, range]);
+  }, [ctx.all, ctx.acts, ctx.today, range]);
 
   // Totals of the group use ELAPSED time; each activity below uses MOVING time
   const totalSecs = list.reduce((s, a) => s + a.elapsedTime, 0);
@@ -85,20 +93,20 @@ export function Recent({ ctx }: { ctx: DashboardContext }) {
             aria-label={t("Period")}
             className="label flex gap-1.5 overflow-x-auto border-b border-line px-5 py-4 [scrollbar-width:none] sm:px-7"
           >
-            {RANGES.map((r) => (
+            {tabs.map((r) => (
               <button
                 key={r.id}
                 role="tab"
                 aria-selected={range === r.id}
                 onClick={() => {
-                  setRange(r.id);
+                  setPicked({ period: ctx.period, range: r.id });
                   setShowAll(false);
                 }}
                 className={`shrink-0 rounded-full border px-3.5 py-1.5 transition-colors ${
                   range === r.id ? "border-fg bg-fg text-bg" : "border-line hover:text-fg"
                 }`}
               >
-                {t(r.label)}
+                {r.label}
               </button>
             ))}
           </div>

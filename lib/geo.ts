@@ -119,3 +119,27 @@ export function clusterPlaces(
     }))
     .sort((a, b) => b.count - a.count);
 }
+
+/**
+ * Os mesmos lugares, contando só as atividades dadas (as do período escolhido): cada uma vai para o lugar
+ * mais próximo do ponto de partida. Lugares sem atividade ficam de fora; do mais frequente ao menos.
+ */
+export function placesIn<P extends Place>(places: P[], acts: { lat: number; lng: number; date: string }[]): P[] {
+  const found = new Map<P, P>();
+  for (const a of acts) {
+    let near: P | null = null;
+    let best = Infinity;
+    for (const p of places) {
+      const km = haversineKm([p.lat, p.lng], [a.lat, a.lng]);
+      if (km < best) [near, best] = [p, km];
+    }
+    if (!near) continue;
+    const day = a.date.slice(0, 10);
+    const cur = found.get(near) ?? { ...near, count: 0, firstDate: day, lastDate: day };
+    cur.count++;
+    if (day < cur.firstDate) cur.firstDate = day;
+    if (day > cur.lastDate) cur.lastDate = day;
+    found.set(near, cur);
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count);
+}

@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ALL_SPORTS, siteConfig, TRI_SPORTS, type SportKey } from "@/site.config";
 import type { DashboardContext } from "@/lib/dashboard";
-import type { WeatherSummary } from "@/lib/strava/weather-summary";
+import type { WeatherEntry } from "@/lib/strava/weather-summary";
 import { useI18n } from "@/lib/i18n";
 import { usePeriodLabel } from "@/lib/i18n/period";
 import { annualTotals, distanceDistribution, hourHistogram, paceValues, weekdayAverages } from "@/lib/stats";
 import { clock } from "@/lib/format";
-import { CONDITIONS, TEMP_BANDS } from "@/lib/weather";
+import { bandOf, CONDITIONS, TEMP_BANDS } from "@/lib/weather";
 import { BarChart, type BarItem } from "@/components/BarChart";
 import { ChartCard } from "@/components/ChartCard";
 import { DensityChart } from "@/components/charts/DensityChart";
@@ -60,7 +60,7 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
   const [smallDist, setSmallDist] = useState(false);
   const [smallTemp, setSmallTemp] = useState(false);
   const [smallCond, setSmallCond] = useState(false);
-  const [weather, setWeather] = useState<WeatherSummary | null>(null);
+  const [weather, setWeather] = useState<WeatherEntry[] | null>(null);
   const [weatherFailed, setWeatherFailed] = useState(false);
 
   const sports: SportKey[] = filter === "all" ? TRI_SPORTS : [filter];
@@ -76,7 +76,7 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
     if (!more || weather || weatherFailed) return;
     let alive = true;
     fetch("/api/weather")
-      .then((r) => (r.ok ? (r.json() as Promise<WeatherSummary>) : Promise.reject(new Error(String(r.status)))))
+      .then((r) => (r.ok ? (r.json() as Promise<WeatherEntry[]>) : Promise.reject(new Error(String(r.status)))))
       .then((w) => alive && setWeather(w))
       .catch(() => alive && setWeatherFailed(true));
     return () => {
@@ -129,15 +129,18 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
   const peakHour = hours.indexOf(Math.max(...hours));
   const bestDay = weekdays.indexOf(Math.max(...weekdays));
 
+  // outdoor workouts of the chosen period and sport that have weather
+  const wIn = (weather ?? []).filter((w) => w.date >= ctx.range.from && w.date <= ctx.range.to && sports.includes(w.sport));
+  const avgTemp = wIn.length ? wIn.reduce((a, w) => a + w.temp, 0) / wIn.length : null;
   const wTemp = weather
     ? TEMP_BANDS.map((b, i) => ({
         label: t(b.label),
         sub: b.range,
-        value: sports.reduce((a, s) => a + weather.temp[i][s], 0),
+        value: wIn.filter((w) => bandOf(w.temp) === i).length,
       }))
     : [];
   const wCond = weather
-    ? CONDITIONS.map((c, i) => ({ label: t(c.label), value: sports.reduce((a, s) => a + weather.cond[i][s], 0) }))
+    ? CONDITIONS.map((c, i) => ({ label: t(c.label), value: wIn.filter((w) => w.cond === i).length }))
         .filter((c) => c.value > 0)
         .sort((a, b) => b.value - a.value)
     : [];
@@ -332,8 +335,8 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
                 title={t("Temperature")}
                 controls={<SmallToggle on={smallTemp} onChange={setSmallTemp} />}
                 subtitle={t("Temperature bands in outdoor workouts")}
-                insight={weather?.avgTemp != null ? t("avg {x}°C", { x: fmt.num(weather.avgTemp, 1) }) : undefined}
-                hint={t("all years")}
+                insight={avgTemp != null ? t("avg {x}°C", { x: fmt.num(avgTemp, 1) }) : undefined}
+                hint={periodLabel}
               >
                 {weatherFailed ? (
                   <p className="py-10 text-muted">{t("Could not load the weather right now.")}</p>
@@ -341,6 +344,8 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
                   <p className="label animate-pulse py-10">{t("Loading weather…")}</p>
                 ) : byTime ? (
                   <p className="py-10 text-muted">{t("No weather for this sport.")}</p>
+                ) : wIn.length === 0 ? (
+                  <p className="py-10 text-muted">{t("No weather data for this selection.")}</p>
                 ) : (
                   <HBarChart items={trim(wTemp, smallTemp, (i) => i.value)} format={(v) => fmt.num(v, 0)} />
                 )}
@@ -351,7 +356,7 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
               <ChartCard
                 title={t("Weather conditions")}
                 subtitle={t("What the weather was like when you trained")}
-                hint={t("all years")}
+                hint={periodLabel}
                 controls={<SmallToggle on={smallCond} onChange={setSmallCond} />}
               >
                 {weatherFailed ? (

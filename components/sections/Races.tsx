@@ -13,7 +13,7 @@ const DAY = 86_400_000;
 /** Upcoming races: the nearest one is highlighted, with a countdown. */
 export function Races({ ctx }: { ctx: DashboardContext }) {
   const { t, fmt } = useI18n();
-  const now = useNow(ctx.today.getTime(), 3_600_000);
+  const now = useNow(new Date(ctx.overview.fetchedAt).getTime(), 3_600_000);
   const { races } = useSeason();
   const [next, ...others] = upcoming(now, races);
   if (!next) return null;

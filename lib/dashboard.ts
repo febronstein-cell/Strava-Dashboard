@@ -16,7 +16,7 @@ export interface DashboardContext {
   all: Activity[];
   /** only the chosen period */
   acts: Activity[];
-  /** moment of the last sync (stable across renders) */
+  /** moment of the last sync (stable across renders), as Brasilia wall-clock time read in UTC: `toISOString()` gives the local day */
   today: Date;
   totals: Totals;
   allTotals: Totals;
@@ -28,7 +28,8 @@ export interface DashboardContext {
 }
 
 export function buildContext(overview: StravaOverview, all: Activity[], period: Period, labels: Record<number, string> = {}, titles: Record<number, string> = {}): DashboardContext {
-  const today = new Date(overview.fetchedAt);
+  // Brasilia is UTC-3 all year; without this, from 21:00 on "today" was already tomorrow (one false rest day)
+  const today = new Date(new Date(overview.fetchedAt).getTime() - 3 * 3_600_000);
   const range = resolveRange(period, overview.startYear, today);
   const acts = inRange(all, range);
   const years: number[] = [];
