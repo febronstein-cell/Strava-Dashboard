@@ -57,6 +57,7 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [units, setUnits] = useState<Units>("metric");
   const [more, setMore] = useState(false);
+  const [runBy, setRunBy] = useState<"runs" | "distance">("runs");
   const [smallDist, setSmallDist] = useState(false);
   const [smallTemp, setSmallTemp] = useState(false);
   const [smallCond, setSmallCond] = useState(false);
@@ -118,8 +119,15 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
   // outdoor × indoor, one chart per sport (does not depend on the filter above)
   const splitOf = (sport: SportKey) => {
     const list = ctx.acts.filter((a) => a.sport === sport);
-    const closed = list.filter((a) => a.indoor).length;
-    return { open: list.length - closed, closed };
+    const inside = list.filter((a) => a.indoor);
+    const meters = (l: typeof list) => l.reduce((sum, a) => sum + a.distance, 0);
+    const closedDist = meters(inside);
+    return {
+      open: list.length - inside.length,
+      closed: inside.length,
+      openDist: meters(list) - closedDist,
+      closedDist,
+    };
   };
   const runSplit = useMemo(() => splitOf("run"), [ctx.acts]); // eslint-disable-line react-hooks/exhaustive-deps
   const rideSplit = useMemo(() => splitOf("ride"), [ctx.acts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -242,16 +250,31 @@ export function Stats({ ctx }: { ctx: DashboardContext }) {
                 title={t("Run: outdoor × treadmill")}
                 subtitle={t("Runs without GPS (treadmill) count as indoor")}
                 hint={periodLabel}
+                controls={
+                  <div role="tablist" aria-label={t("View")} className="label flex rounded-full border border-line p-1">
+                    {(["runs", "distance"] as const).map((v) => (
+                      <button
+                        key={v}
+                        role="tab"
+                        aria-selected={runBy === v}
+                        onClick={() => setRunBy(v)}
+                        className={`rounded-full px-3 py-1.5 transition-colors ${runBy === v ? "bg-fg text-bg" : "hover:text-fg"}`}
+                      >
+                        {v === "runs" ? t("Runs") : t("Distance")}
+                      </button>
+                    ))}
+                  </div>
+                }
               >
                 {runSplit.open + runSplit.closed === 0 ? (
                   <p className="py-10 text-muted">{t("No runs in this period.")}</p>
                 ) : (
                   <DonutChart
                     segments={[
-                      { name: t("Outdoor"), value: runSplit.open, color: "var(--run)" },
-                      { name: t("Treadmill"), value: runSplit.closed, color: "var(--muted)" },
+                      { name: t("Outdoor"), value: runBy === "runs" ? runSplit.open : dist(runSplit.openDist), color: "var(--run)" },
+                      { name: t("Treadmill"), value: runBy === "runs" ? runSplit.closed : dist(runSplit.closedDist), color: "var(--muted)" },
                     ]}
-                    format={(v) => fmt.num(v, 0)}
+                    format={(v) => (runBy === "runs" ? fmt.num(v, 0) : `${fmt.num(v, v < 100 ? 1 : 0)} ${unit}`)}
                   />
                 )}
               </ChartCard>

@@ -150,6 +150,7 @@ export const pt: Record<string, string> = {
   "No runs in this period.": "Sem corridas neste período.",
   Outdoor: "Ar livre",
   Treadmill: "Esteira",
+  Runs: "Corridas",
   "Bike: outdoor × trainer/Zwift": "Bike: ar livre × rolo/Zwift",
   "Trainer, Zwift and rides without GPS count as indoor": "Rolo, Zwift e pedais sem GPS contam como ambiente fechado",
   "No rides in this period.": "Sem pedais neste período.",
