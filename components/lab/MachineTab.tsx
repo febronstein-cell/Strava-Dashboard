@@ -7,6 +7,7 @@ import { LineChart } from "../charts/LineChart";
 import type { LabData, ThresholdKind, ThresholdRow } from "@/lib/lab/types";
 import { POWER_DURATIONS, powerLabel } from "@/lib/records";
 import { Hint, Panel, SourceBadge, Stat } from "./LabBits";
+import { RunZonesSection } from "./RunZones";
 
 const KIND_LABEL: Record<ThresholdKind, string> = {
   ftp: "FTP",
@@ -34,7 +35,7 @@ const KIND_LABEL: Record<ThresholdKind, string> = {
 const HIDDEN_KINDS: ThresholdKind[] = ["run_10k_time"];
 const PACE_KINDS: ThresholdKind[] = ["run_threshold_pace", "lt1_pace", "lt2_pace", "css", "run_3k_pace", "run_2mi_pace"];
 
-export function MachineTab({ profile, lab }: { profile: Profile; lab: LabData }) {
+export function MachineTab({ profile, lab, todayKey }: { profile: Profile; lab: LabData; todayKey: string }) {
   const { t, fmt } = useI18n();
   const clock = fmt.clock;
 
@@ -57,6 +58,8 @@ export function MachineTab({ profile, lab }: { profile: Profile; lab: LabData })
 
   const ftp = profile.ftp?.value;
   const runPace = profile.run_threshold_pace?.value;
+  /** the lactate-test zones are in use for the newer runs, so the older tables say what they still cover */
+  const split = !!profile.runZones?.from;
   const hasTests = lab.thresholds.some((r) => !HIDDEN_KINDS.includes(r.kind));
 
   return (
@@ -79,8 +82,10 @@ export function MachineTab({ profile, lab }: { profile: Profile; lab: LabData })
         })}
       </div>
 
+      {profile.runZones && <RunZonesSection set={profile.runZones} todayKey={todayKey} />}
+
       <Panel
-        title={t("Thresholds")}
+        title={split ? t("Previous thresholds and bike") : t("Thresholds")}
         subtitle={t("Lactate (LT) and ventilatory (VT) thresholds. Real tests are shown in green; the rest are estimates until you add a test.")}
       >
         <ul className="space-y-3 sm:hidden">
@@ -149,7 +154,7 @@ export function MachineTab({ profile, lab }: { profile: Profile; lab: LabData })
       </Panel>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title={t("Heart-rate zones")} fold subtitle={t("Set in site.config.ts and used across the whole site.")}>
+        <Panel title={split ? t("Heart-rate zones: bike, swim and older runs") : t("Heart-rate zones")} fold subtitle={t("Set in site.config.ts and used across the whole site.")}>
           <ZoneTable zones={hrZones()} format={(v) => fmt.int(v)} unit="bpm" />
         </Panel>
 
@@ -162,7 +167,7 @@ export function MachineTab({ profile, lab }: { profile: Profile; lab: LabData })
         </Panel>
 
         <Panel
-          title={t("Run pace zones")}
+          title={split ? t("Previous run pace zones") : t("Run pace zones")}
           subtitle={runPace ? t("From a threshold pace of {pace} /km.", { pace: clock(runPace) }) : t("Needs a run threshold pace (test or a long steady run).")}
           aside={profile.run_threshold_pace && <SourceBadge m={profile.run_threshold_pace} />}
         >

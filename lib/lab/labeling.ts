@@ -60,7 +60,7 @@ export async function labelContext(): Promise<{ acts: Activity[]; profile: Profi
   const year = brtYear();
   const acts = [...(await dbYear(year)), ...(await dbYear(year - 1))];
   const lab = await getLabData();
-  return { acts, profile: buildProfile(lab.thresholds, acts, lab.power) };
+  return { acts, profile: buildProfile(lab.thresholds, acts, lab.power, lab.runDecision) };
 }
 
 /** Generic names that say nothing besides "easy-ish run": the brick name replaces them. */

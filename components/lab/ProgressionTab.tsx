@@ -5,15 +5,16 @@ import { siteConfig } from "@/site.config";
 import { useI18n } from "@/lib/i18n";
 import type { LoadDay } from "@/lib/lab/load";
 import { progression } from "@/lib/lab/progress";
+import type { RunZoneSet } from "@/lib/run-zones";
 import type { Activity } from "@/lib/strava/types";
 import { Hint, Panel, Pills } from "./LabBits";
 
 const TONE_COLOR = { good: "var(--brand)", warn: "var(--goal)", info: "var(--muted)" } as const;
 
-export function ProgressionTab({ activities, todayKey, series }: { activities: Activity[]; todayKey: string; series: LoadDay[] }) {
+export function ProgressionTab({ activities, todayKey, series, runZones }: { activities: Activity[]; todayKey: string; series: LoadDay[]; runZones?: RunZoneSet }) {
   const { t, fmt } = useI18n();
   const [months, setMonths] = useState<3 | 6 | 12>(3);
-  const p = useMemo(() => progression(activities, todayKey, months), [activities, todayKey, months]);
+  const p = useMemo(() => progression(activities, todayKey, months, runZones), [activities, todayKey, months, runZones]);
   const ctlAt = (key: string) => series.find((d) => d.date === key)?.ctl ?? null;
 
   const cur = p.current;
@@ -103,6 +104,7 @@ export function ProgressionTab({ activities, todayKey, series }: { activities: A
         </div>
         <p className="mt-4 text-sm text-muted">
           {t("Hours are elapsed time; efficiency, power and heart rate use moving time. Heart-rate zones come from {z}.", { z: `site.config.ts (Z4 up to ${siteConfig.heartRate.zones[3].max} bpm)` })}
+          {runZones?.from && ` ${t("Runs from {date} on use the run zones of the lactate test.", { date: fmt.dateLabel(`${runZones.from}T00:00:00`) })}`}
         </p>
       </Panel>
     </div>

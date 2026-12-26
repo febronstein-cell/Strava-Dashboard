@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { dbYear } from "@/lib/strava/db";
 import { readSeason } from "@/lib/season-data";
 import { readStreams } from "@/lib/streams-cache";
+import { usesRunZones } from "@/lib/run-zones";
 import { HR_MAXES, labZones } from "@/lib/zones-data";
 import { seasonBrief } from "@/lib/season-plan";
 import { getSupabase } from "@/lib/supabase";
@@ -97,22 +98,26 @@ export async function workoutPayload(id: number) {
   if (!activity) return null;
 
   const lab = await getLabData();
-  const profile = buildProfile(lab.thresholds, acts, lab.power);
+  const profile = buildProfile(lab.thresholds, acts, lab.power, lab.runDecision);
   const facts = workoutFacts(activity, acts, profile);
   const reading = workoutFindings(facts).map((f) => translate("en", f.text, f.vars));
+  // a run from the lactate test on is read with its thresholds
+  const rz = usesRunZones(profile.runZones, activity.sport, activity.date) ? profile.runZones : null;
   const athlete = {
     ftpW: profile.ftp?.value ?? null,
     weightKg: profile.weight_kg?.value ?? null,
-    lthrBpm: profile.lthr?.value ?? null,
+    lthrBpm: rz?.values.lt2Hr ?? profile.lthr?.value ?? null,
     maxHrBpm: profile.max_hr?.value ?? null,
-    runThresholdPaceSecPerKm: profile.run_threshold_pace?.value ?? null,
+    runThresholdPaceSecPerKm: rz?.values.lt2Pace ?? profile.run_threshold_pace?.value ?? null,
+    ...(rz ? { lt1Bpm: rz.values.lt1Hr, lt1PaceSecPerKm: rz.values.lt1Pace, runThresholdsStatus: rz.status } : {}),
     run3kPaceSecPerKm: profile.run_3k_pace?.value ?? null,
   };
   // true time in zone from the second-by-second data, when it was read
   const stored = await readStreams([id]);
   const z = stored[id] ? labZones(stored, profile).byId[id] : undefined;
+  const maxes = z?.runZones?.map((m) => m ?? Infinity) ?? HR_MAXES;
   const timeInZone = z && {
-    hrZonesSeconds: z.hr && Object.fromEntries(z.hr.map((s, i) => [`Z${i + 1} (up to ${HR_MAXES[i] === Infinity ? "max" : HR_MAXES[i]} bpm)`, s])),
+    hrZonesSeconds: z.hr && Object.fromEntries(z.hr.map((s, i) => [`Z${i + 1} (up to ${maxes[i] === Infinity ? "max" : maxes[i]} bpm)`, s])),
     threeZoneSeconds: z.three && { belowLT1: z.three[0], betweenLT1andLT2: z.three[1], atOrAboveLT2: z.three[2], basis: z.basis },
     powerZonesSeconds: z.power,
     paceZonesSeconds: z.pace,

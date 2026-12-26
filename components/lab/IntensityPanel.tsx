@@ -140,6 +140,7 @@ export function IntensityPanel({ activities, zones, todayKey }: { activities: Ac
         <span>┄ {t("% of time in zone 1 (band: 75 to 85%)")}</span>
       </p>
       <p className="mt-3 text-sm text-muted">
+        {zones.meta.run && (sport === "all" || sport === "run") && `${t("Runs from {date} on use LT1 at {a} bpm and LT2 at {b} bpm.", { date: fmt.dateLabel(`${zones.meta.run.from}T00:00:00`), a: zones.meta.run.lt1Hr, b: zones.meta.run.lt2Hr })} `}
         {t("Second-by-second data for {a} of {b} sessions in these 12 weeks. The rest are read in small batches each day.", { a: covered, b: eligible })}
       </p>
       {!session.unlocked && covered < eligible && (

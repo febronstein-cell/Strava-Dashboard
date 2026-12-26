@@ -1,5 +1,6 @@
 import type { SportKey } from "@/site.config";
 import type { Activity } from "@/lib/strava/types";
+import { usesRunLoad } from "@/lib/run-zones";
 import type { Profile } from "./profile";
 
 /**
@@ -53,10 +54,14 @@ export function activityLoad(a: Activity, p: Profile): { tss: number; method: Lo
     return { tss: hours * f * f * 100, method: "power", rpeTss };
   }
 
+  // runs from the day the lactate thresholds were confirmed use them; everything else keeps the previous ones
+  const confirmed = usesRunLoad(p.runZones, a.sport, a.date) ? p.runZones.values : null;
+  const runPace = confirmed?.lt2Pace ?? p.run_threshold_pace?.value;
+
   let paceTss: number | null = null;
-  if (a.sport === "run" && p.run_threshold_pace && a.distance >= 1000 && a.movingTime >= 600) {
+  if (a.sport === "run" && runPace && a.distance >= 1000 && a.movingTime >= 600) {
     const flat = a.distance + (a.indoor ? 0 : CLIMB_METRES * a.elevation);
-    const f = Math.min(1.3, flat / a.movingTime / (1000 / p.run_threshold_pace.value));
+    const f = Math.min(1.3, flat / a.movingTime / (1000 / runPace));
     paceTss = hours * f * f * 100;
   } else if (a.sport === "swim" && p.css && a.distance >= 200 && a.movingTime >= 300) {
     // IF = CSS pace / average pace (the same as average speed / CSS speed), cubed
@@ -65,7 +70,7 @@ export function activityLoad(a: Activity, p: Profile): { tss: number; method: Lo
   }
 
   let hrTss: number | null = null;
-  const lthr = p.lthr?.value;
+  const lthr = confirmed?.lt2Hr ?? p.lthr?.value;
   const rest = p.resting_hr?.value;
   if (a.hr && lthr && rest) {
     const t = lthr * LTHR_SCALE[a.sport];

@@ -23,6 +23,6 @@ export default async function LabPage() {
   const [{ overview, years }, lab, labels, season, streams] = await Promise.all([getAllData(), getLabData(), getLabels(), getSeason(), getStreams()]);
   const activities = years.flatMap((y) => y.activities).sort((a, b) => (a.date < b.date ? 1 : -1));
   // time in zone with the current thresholds (computed here, so the page only gets a few numbers per activity)
-  const zones = labZones(streams, buildProfile(lab.thresholds, activities, lab.power));
+  const zones = labZones(streams, buildProfile(lab.thresholds, activities, lab.power, lab.runDecision));
   return <LabApp overview={overview} activities={activities} lab={lab} labels={labels} season={season} zones={zones} />;
 }

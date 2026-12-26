@@ -15,13 +15,14 @@ import { ScatterChart, type ScatterPoint } from "@/components/charts/ScatterChar
 import { Reveal } from "@/components/Reveal";
 import { SectionShell } from "@/components/SectionShell";
 import { dropSmall, SmallToggle } from "@/components/SmallToggle";
-import { useHrZones } from "@/lib/hr-zones-context";
+import { useHrZones, useRunZones } from "@/lib/hr-zones-context";
+import { runZoneIndex, usesRunZones } from "@/lib/run-zones";
 
 type Tab = "run" | "ride" | "all";
 
-const zones = siteConfig.heartRate.zones;
+const siteZones = siteConfig.heartRate.zones;
 /** Zone index of a bpm value (inclusive upper limit). */
-const zoneIndex = (hr: number) => zones.findIndex((z) => hr <= z.max);
+const zoneIndex = (hr: number) => siteZones.findIndex((z) => hr <= z.max);
 const pct = (arr: number[], p: number) => {
   const s = [...arr].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(p * s.length))];
@@ -45,47 +46,58 @@ export function HeartRate({ ctx }: { ctx: DashboardContext }) {
   const byId = useMemo(() => new Map(list.map((a) => [a.id, a])), [list]);
 
   const hrz = useHrZones();
+  // runs from the lactate test on have their own zones; when the list is only those runs, the legend shows them
+  const rz = useRunZones();
+  const newRuns = useMemo(() => list.filter((a) => usesRunZones(rz, a.sport, a.date)).length, [list, rz]);
+  const zones = useMemo(
+    () => (rz && newRuns > 0 && newRuns === list.length ? rz.zones.map((z) => ({ name: z.name, max: z.hr.to ?? Infinity, color: z.color })) : siteZones),
+    [rz, newRuns, list.length],
+  );
   const stats = useMemo(() => {
     const secs = list.reduce((s, a) => s + a.movingTime, 0);
     const avg = secs ? list.reduce((s, a) => s + a.hr * a.movingTime, 0) / secs : 0;
     const max = Math.max(0, ...list.map((a) => a.hrMax ?? a.hr));
     // TRUE time in each zone from the second-by-second data; activities not read yet count by their average HR
-    const zoneSecs = zones.map(() => 0);
-    const zoneCount = zones.map(() => 0);
+    const zoneSecs = siteZones.map(() => 0);
+    const zoneCount = siteZones.map(() => 0);
     let streamed = 0;
     for (const a of list) {
       const d = hrz[a.id];
+      const zone = usesRunZones(rz, a.sport, a.date) ? runZoneIndex(rz, a.hr) : zoneIndex(a.hr);
       if (d) {
         d.z.forEach((s, i) => (zoneSecs[i] += s));
         streamed++;
-      } else zoneSecs[zoneIndex(a.hr)] += a.movingTime;
-      zoneCount[zoneIndex(a.hr)]++;
+      } else zoneSecs[zone] += a.movingTime;
+      zoneCount[zone]++;
     }
     const total = zoneSecs.reduce((s, x) => s + x, 0);
     const top = zoneSecs.indexOf(Math.max(...zoneSecs));
     return { avg, max, zoneSecs, zoneCount, top, total, streamed, coverage: scope.length ? list.length / scope.length : 0 };
-  }, [list, scope.length, hrz]);
+  }, [list, scope.length, hrz, rz]);
 
   // histogram in 5 bpm bands: TIME SPENT (hours of moving time), stacked by zone
   const histogram = useMemo<BarItem[]>(() => {
     const bin = siteConfig.heartRate.bin;
     // seconds in each band: from the streams when there are, else the whole session in the band of its average
-    const band = new Map<number, number>();
+    const band = new Map<number, number[]>();
     for (const a of list) {
       const d = hrz[a.id];
-      if (d && bin === 5) d.b.slice(1).forEach((s, i) => band.set(d.b[0] + i * 5, (band.get(d.b[0] + i * 5) ?? 0) + s));
-      else {
-        const k = Math.floor(a.hr / bin) * bin;
-        band.set(k, (band.get(k) ?? 0) + a.movingTime);
-      }
+      const mine = usesRunZones(rz, a.sport, a.date) ? rz : null;
+      const put = (k: number, s: number) => {
+        const row = band.get(k) ?? siteZones.map(() => 0);
+        const mid = k + (bin - 1) / 2;
+        row[mine ? runZoneIndex(mine, mid) : zoneIndex(mid)] += s / 3600;
+        band.set(k, row);
+      };
+      if (d && bin === 5) d.b.slice(1).forEach((s, i) => put(d.b[0] + i * 5, s));
+      else put(Math.floor(a.hr / bin) * bin, a.movingTime);
     }
     if (!band.size) return hrTimeHistogram(list, bin).map((b) => ({ key: String(b.from), label: "", axis: String(b.from), segments: [] }));
     const keys = [...band.keys()].sort((x, y) => x - y);
     const bands = [];
     for (let k = keys[0]; k <= keys[keys.length - 1]; k += bin) bands.push({ from: k });
     return bands.map((b) => {
-      const perZone = zones.map(() => 0);
-      perZone[zoneIndex(b.from + (bin - 1) / 2)] += (band.get(b.from) ?? 0) / 3600;
+      const perZone = band.get(b.from) ?? siteZones.map(() => 0);
       return {
         key: String(b.from),
         label: `${b.from}–${b.from + bin - 1} bpm`,
@@ -93,7 +105,7 @@ export function HeartRate({ ctx }: { ctx: DashboardContext }) {
         segments: zones.map((z, i) => ({ name: z.name, value: perZone[i], color: z.color })),
       };
     });
-  }, [list, hrz]);
+  }, [list, hrz, rz, zones]);
 
   // "hide small values": drops the bands with almost no time (under 3% of the total)
   const bars = useMemo(
@@ -261,6 +273,17 @@ export function HeartRate({ ctx }: { ctx: DashboardContext }) {
                     </span>
                   ))}
                 </div>
+                {rz && newRuns > 0 && newRuns < list.length && (
+                  <p className="mt-3 text-sm text-muted">
+                    {t("Runs from {date} on use the new run zones: Z1 up to {a}, Z2 up to {b}, Z3 up to {c}, Z4 up to {d} bpm.", {
+                      date: fmt.dateLabel(`${rz.from}T00:00:00`),
+                      a: rz.zones[0].hr.to!,
+                      b: rz.zones[1].hr.to!,
+                      c: rz.zones[2].hr.to!,
+                      d: rz.zones[3].hr.to!,
+                    })}
+                  </p>
+                )}
               </ChartCard>
             </Reveal>
 

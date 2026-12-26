@@ -175,7 +175,7 @@ function LabInner({
     () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(overview.fetchedAt)),
     [overview.fetchedAt],
   );
-  const profile = useMemo(() => buildProfile(lab.thresholds, activities, lab.power), [lab.thresholds, activities, lab.power]);
+  const profile = useMemo(() => buildProfile(lab.thresholds, activities, lab.power, lab.runDecision), [lab.thresholds, activities, lab.power, lab.runDecision]);
   const series = useMemo(() => loadSeries(activities, profile, todayKey), [activities, profile, todayKey]);
   const current = tab === "plan" ? PLAN_TAB : TABS.find((x) => x.id === tab)!;
 
@@ -278,7 +278,7 @@ function LabInner({
         {tab === "log" && <ContextTab todayKey={todayKey} />}
         {tab === "machine" && (
           <>
-            <MachineTab profile={profile} lab={lab} />
+            <MachineTab profile={profile} lab={lab} todayKey={todayKey} />
             <div className="mt-6">
               <SwimTest todayKey={todayKey} />
             </div>
@@ -293,12 +293,12 @@ function LabInner({
           </>
         )}
         {tab === "durability" && <DurabilityTab activities={activities} zones={zones.byId} />}
-        {tab === "progression" && <ProgressionTab activities={activities} todayKey={todayKey} series={series} />}
+        {tab === "progression" && <ProgressionTab activities={activities} todayKey={todayKey} series={series} runZones={profile.runZones} />}
         {tab === "workouts" && <WorkoutTab activities={activities} profile={profile} lab={lab} labels={labels} zones={zones.byId} />}
         {tab === "season" && <SeasonTab activities={activities} lab={labLive} todayKey={todayKey} />}
         {tab === "builds" && <BuildsTab activities={activities} lab={labLive} todayKey={todayKey} series={series} />}
         {tab === "races" && <RacesTab activities={activities} lab={lab} profile={profile} todayKey={todayKey} />}
-        {tab === "plan" && <PlanTab activities={activities} lab={labLive} todayKey={todayKey} onPlan={onPlan} />}
+        {tab === "plan" && <PlanTab activities={activities} lab={labLive} todayKey={todayKey} onPlan={onPlan} runZones={profile.runZones} />}
       </main>
 
       <footer className="mx-auto w-full max-w-6xl px-5 pb-28 sm:px-8 sm:pb-12">

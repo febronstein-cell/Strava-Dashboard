@@ -6,6 +6,7 @@ import { buildContext } from "@/lib/dashboard";
 import { LanguageProvider } from "@/lib/i18n";
 import { upcoming } from "@/lib/races";
 import { SeasonProvider } from "@/lib/season-context";
+import type { RunZoneSet } from "@/lib/run-zones";
 import { HrZonesProvider, type HrZoneMap } from "@/lib/hr-zones-context";
 import type { SeasonData } from "@/lib/season-plan";
 import type { Period } from "@/lib/stats";
@@ -28,6 +29,7 @@ import { sectionRegistry } from "./sections/registry";
 export function Dashboard({
   season,
   hrZones,
+  runZones,
   openEvents,
   ...props
 }: {
@@ -37,12 +39,13 @@ export function Dashboard({
   titles: Record<number, string>;
   season: SeasonData;
   hrZones: HrZoneMap;
+  runZones: RunZoneSet;
   openEvents: number;
 }) {
   return (
     <LanguageProvider>
       <SeasonProvider season={season}>
-        <HrZonesProvider value={hrZones}>
+        <HrZonesProvider value={hrZones} runZones={runZones}>
           <DashboardInner {...props} races={season} openEvents={openEvents} />
         </HrZonesProvider>
       </SeasonProvider>

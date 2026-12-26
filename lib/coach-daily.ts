@@ -59,7 +59,7 @@ export async function coachDaily(date: string) {
       load: Math.round(load.tss),
       loadMethod: load.method,
       loadFromRpe: load.rpeTss != null ? Math.round(load.rpeTss) : null,
-      timeInZoneSeconds: z && { hr: z.hr ?? null, power: z.power ?? null, pace: z.pace ?? null, threeZone: z.three ?? null, threeZoneBasis: z.basis ?? null },
+      timeInZoneSeconds: z && { hr: z.hr ?? null, power: z.power ?? null, pace: z.pace ?? null, threeZone: z.three ?? null, threeZoneBasis: z.basis ?? null, ...(z.runZones ? { hrZoneLimitsBpm: z.runZones, runThresholdsStatus: profile.runZones?.status } : {}) },
       durability: z?.durability ?? null,
     };
   });

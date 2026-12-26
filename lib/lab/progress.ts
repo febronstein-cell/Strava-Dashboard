@@ -1,6 +1,7 @@
 import { siteConfig, type SportKey } from "@/site.config";
 import type { Activity } from "@/lib/strava/types";
 import { efficiency } from "@/lib/stats";
+import { runZoneIndex, usesRunZones, type RunZoneSet } from "@/lib/run-zones";
 import { powerLooksValid } from "./load";
 
 const DAY = 86_400_000;
@@ -37,7 +38,7 @@ export interface WindowStats {
 const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 /** Stats of the activities from `from` to `to` (both inclusive, YYYY-MM-DD). */
-export function windowStats(all: Activity[], from: string, to: string): WindowStats {
+export function windowStats(all: Activity[], from: string, to: string, runZones?: RunZoneSet): WindowStats {
   const acts = all.filter((a) => {
     const k = a.date.slice(0, 10);
     return k >= from && k <= to;
@@ -63,7 +64,12 @@ export function windowStats(all: Activity[], from: string, to: string): WindowSt
   let hrSec = 0;
   for (const a of acts) {
     if (!a.hr) continue;
-    const i = zones.findIndex((z) => a.hr! <= z.max);
+    let i = zones.findIndex((z) => a.hr! <= z.max);
+    if (usesRunZones(runZones, a.sport, a.date)) {
+      // these shares are read as easy (Z1-Z2), moderate (Z3-Z4) and hard (Z5); in the test zones Z4 already starts at LT2
+      i = runZoneIndex(runZones, a.hr);
+      if (i === 3) i = 4;
+    }
     zoneSec[i === -1 ? zones.length - 1 : i] += a.movingTime;
     hrSec += a.movingTime;
   }
@@ -119,14 +125,14 @@ export interface Progress {
 const pct = (now: number, before: number) => Math.round(((now - before) / before) * 100);
 
 /** Compares the last `months` months with the same length just before. */
-export function progression(all: Activity[], todayKey: string, months: number): Progress {
+export function progression(all: Activity[], todayKey: string, months: number, runZones?: RunZoneSet): Progress {
   const span = Math.round(months * 30.4375);
   const end = Date.parse(todayKey + "T00:00:00Z");
   const curFrom = dayKey(end - (span - 1) * DAY);
   const prevTo = dayKey(end - span * DAY);
   const prevFrom = dayKey(end - (2 * span - 1) * DAY);
-  const current = windowStats(all, curFrom, todayKey);
-  const previous = windowStats(all, prevFrom, prevTo);
+  const current = windowStats(all, curFrom, todayKey, runZones);
+  const previous = windowStats(all, prevFrom, prevTo, runZones);
 
   const insights: Insight[] = [];
   const add = (i: Insight) => insights.push(i);

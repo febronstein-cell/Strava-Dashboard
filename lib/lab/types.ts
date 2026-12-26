@@ -164,4 +164,6 @@ export interface LabData {
   rpe: Record<number, number>;
   /** sessions added by hand (negative ids) */
   manual: import("@/lib/strava/types").Activity[];
+  /** latest Confirm / Revert of the run thresholds (null = still provisional) */
+  runDecision?: import("@/lib/run-zones").RunDecision | null;
 }

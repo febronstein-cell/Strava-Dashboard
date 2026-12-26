@@ -1,6 +1,7 @@
 import { siteConfig, type SportKey } from "@/site.config";
 import type { Activity } from "@/lib/strava/types";
 import { efficiency, paceValue } from "@/lib/stats";
+import { runZoneIndex, usesRunZones } from "@/lib/run-zones";
 import { activityLoad, powerLooksValid, type LoadMethod } from "./load";
 import type { Profile } from "./profile";
 
@@ -104,9 +105,11 @@ const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(iso.slice(0, 10) + "T00:00:00Z");
 
 export function workoutFacts(a: Activity, all: Activity[], p: Profile): WorkoutFacts {
-  const lthr = p.lthr?.value;
+  // runs from the lactate test on are read with its thresholds; the load has its own rule (activityLoad)
+  const rz = usesRunZones(p.runZones, a.sport, a.date) ? p.runZones : null;
+  const lthr = rz?.values.lt2Hr ?? p.lthr?.value;
   const zones = siteConfig.heartRate.zones;
-  const zoneIdx = a.hr ? Math.max(0, zones.findIndex((z) => a.hr! <= z.max)) : null;
+  const zoneIdx = a.hr ? Math.max(0, rz ? runZoneIndex(rz, a.hr) : zones.findIndex((z) => a.hr! <= z.max)) : null;
   const { tss, method } = activityLoad(a, p);
   const ftp = p.ftp?.value;
   const rawVi = a.sport === "ride" && a.np && a.watts && a.deviceWatts ? a.np / a.watts : null;

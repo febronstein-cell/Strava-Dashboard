@@ -14,6 +14,8 @@ import { phaseOfWeek, triFormat, type PhaseFocus } from "@/lib/season-plan";
 import { LockedHint } from "../EditLock";
 import { DayEditor, DayStrip, type SlotPatch } from "./DayEditor";
 import { ErrorNote } from "../ErrorNote";
+import type { RunZoneSet } from "@/lib/run-zones";
+import { RunTargetsPanel } from "./RunZones";
 import { WeekNav, type WeekRow } from "./WeekNav";
 import { WeekReview } from "./WeekReview";
 import { matchWeek } from "@/lib/compliance";
@@ -73,10 +75,12 @@ export function PlanTab({
   lab,
   todayKey,
   onPlan,
+  runZones,
 }: {
   activities: Activity[];
   lab: LabData;
   todayKey: string;
+  runZones?: RunZoneSet;
   onPlan: (week: string, entry: { days: PlanDay[]; title?: string; description?: { en: string; pt: string; hash?: string } }) => void;
 }) {
   const { t, fmt, lang } = useI18n();
@@ -397,6 +401,9 @@ export function PlanTab({
           lang={lang}
         />
       </div>
+
+      {/* reference only: it never changes the sessions written in the weeks */}
+      {runZones && runZones.status !== "reverted" && <RunTargetsPanel set={runZones} todayKey={todayKey} fold />}
     </div>
   );
 }

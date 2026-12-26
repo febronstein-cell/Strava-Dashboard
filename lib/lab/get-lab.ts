@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { records } from "@/lib/records";
 import { getSupabase, hasSupabase } from "@/lib/supabase";
+import { getRunDecision } from "@/lib/run-zones-data";
 import { readRpeData } from "@/lib/rpe-data";
 import { isComplete, sanitizeDays, totals } from "./plan";
 import type { FormComment, LabData, PlanDay, PlannedWeekRow, RaceAnalysisStored, RaceRow, ThresholdKind, ThresholdRow, WorkoutAnalysisRow } from "./types";
@@ -115,8 +116,8 @@ export async function getLabData(): Promise<LabData> {
       }
     }
 
-    const { rpe, manual } = await readRpeData();
-    return { dbReady: true, thresholds, races, plannedWeeks, power, analyses, formComments, raceAnalyses, rpe, manual };
+    const [{ rpe, manual }, runDecision] = await Promise.all([readRpeData(), getRunDecision()]);
+    return { dbReady: true, thresholds, races, plannedWeeks, power, analyses, formComments, raceAnalyses, rpe, manual, runDecision };
   } catch (e) {
     console.error("Lab: could not read the database:", e);
     return empty;

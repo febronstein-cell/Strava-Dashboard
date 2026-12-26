@@ -1,6 +1,8 @@
 import { siteConfig } from "@/site.config";
 import type { Activity } from "@/lib/strava/types";
 import { paceValue } from "@/lib/stats";
+import { resolveRunZones, type RunDecision, type RunZoneSet } from "@/lib/run-zones";
+import { runZonesConfig } from "@/lib/run-zones.config";
 import type { ThresholdKind, ThresholdRow } from "./types";
 
 /** Where a number comes from: a real test (database), an estimate from the data, or your zone settings. */
@@ -15,7 +17,10 @@ export interface Metric {
   how?: string;
 }
 
-export type Profile = Partial<Record<ThresholdKind, Metric>>;
+export type Profile = Partial<Record<ThresholdKind, Metric>> & {
+  /** run zones of the last lactate test: used only for runs from their start date on (see lib/run-zones.ts) */
+  runZones?: RunZoneSet;
+};
 
 /** Latest test of each kind. */
 function latestTests(rows: ThresholdRow[]): Profile {
@@ -53,8 +58,9 @@ function bestLongSwimPace(acts: Activity[]): number | null {
  * Real tests win; whatever is missing is estimated from the history (power curve, best efforts)
  * or taken from the zone ceilings in site.config.ts. Everything estimated is labelled as such.
  */
-export function buildProfile(tests: ThresholdRow[], acts: Activity[], power: Record<string, number>): Profile {
+export function buildProfile(tests: ThresholdRow[], acts: Activity[], power: Record<string, number>, decision?: RunDecision | null): Profile {
   const p = latestTests(tests);
+  p.runZones = resolveRunZones(decision);
   const set = (k: ThresholdKind, m: Metric) => {
     if (!p[k]) p[k] = m;
   };
@@ -84,8 +90,9 @@ export function buildProfile(tests: ThresholdRow[], acts: Activity[], power: Rec
 
   // Critical speed from two maximal efforts (distance = CS × time + D′): the 3 km test and a long race effort.
   // It sits near the boundary between heavy and severe intensity, so it is used as the threshold pace.
+  // Frozen at the value of the lactate test day: a new 3 km test must not change the load of past runs.
   const cs = criticalPace(p.run_3k_pace?.value, p.run_10k_time?.value);
-  if (cs) set("run_threshold_pace", { value: cs, source: "estimated", how: "critical speed from your 3 km test and a long race effort" });
+  if (cs) set("run_threshold_pace", { value: runZonesConfig.load.pace, source: "estimated", how: "critical speed from your 3 km test and a long race effort" });
 
   const runPace = bestSustainedRunPace(acts);
   if (runPace) set("run_threshold_pace", { value: Math.round(runPace), source: "estimated", how: "your best 40–75 min outdoor run" });
